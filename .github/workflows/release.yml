@@ -4,15 +4,30 @@ name: "release-actions"
 # hand, publishes the library with the version of its tag
 on:
   workflow_dispatch:
+    inputs:
+      dry-run:
+        description: "Only show the next version and its notes, without releasing"
+        type: boolean
+        default: false
   release:
     types: [ released ]
 jobs:
   semantic-release:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    if: github.event_name == 'workflow_dispatch'
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
     permissions:
       contents: read
     runs-on: ubuntu-latest
     steps:
+      - name: Check the branch
+        if: github.ref != 'refs/heads/master'
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          echo "::error::Releases are only made from master, not from $REF_NAME"
+          exit 1
       - name: Generate a token
         id: generate_token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -29,7 +44,7 @@ jobs:
       - name: Set up Semantic Release
         run: npm ci --ignore-scripts
       - name: Semantic Release
-        run: npx semantic-release
+        run: npx semantic-release ${{ inputs.dry-run && '--dry-run' || '' }}
         env:
           GITHUB_TOKEN: ${{ steps.generate_token.outputs.token }}
 
@@ -66,7 +81,7 @@ jobs:
           push-branch: "master"
           commit-message: 'docs(version): Update version to ${{ env.RELEASE_VERSION }} [skip ci]'
           force-add: "true"
-          force-push: "true"
+          rebase: "true"
           files: CHANGELOG.md gradle.properties
           name: Release Bot
           email: release-bot@bancolombia.com.co
