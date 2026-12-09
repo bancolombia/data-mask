@@ -6,6 +6,7 @@ import co.com.bancolombia.datamask.cipher.DataCipher;
 import co.com.bancolombia.datamask.cipher.DataDecipher;
 import co.com.bancolombia.datamask.cipher.NoOpCipher;
 import co.com.bancolombia.datamask.cipher.NoOpDecipher;
+import co.com.bancolombia.datamask.exceptions.DataMaskException;
 import co.com.bancolombia.secretsmanager.api.GenericManager;
 import com.amazonaws.encryptionsdk.AwsCrypto;
 import com.amazonaws.encryptionsdk.CommitmentPolicy;
@@ -34,8 +35,10 @@ import org.springframework.core.Ordered;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Unless a test says otherwise, beans are initialized lazily, so the context starts without calling AWS Secrets
@@ -237,6 +240,52 @@ class AwsAutoConfigurationTests {
                     String encrypted = context.getBean(DataCipher.class).cipher("hello");
                     assertThat(context.getBean(DataDecipher.class).decipher(encrypted)).isEqualTo("hello");
                 });
+    }
+
+    @Test
+    void shouldReadUndecipherableValuesAsNullByDefault() {
+        fakeManagerRunner()
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context.getBean(DataDecipher.class).decipher(undecipherable(context))).isNull();
+                });
+    }
+
+    @Test
+    void shouldFailOnUndecipherableValuesWhenConfigured() {
+        fakeManagerRunner()
+                .withPropertyValues("dataMask.failOnDecipherError=true")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    DataDecipher decipher = context.getBean(DataDecipher.class);
+                    String undecipherable = undecipherable(context);
+                    assertThatThrownBy(() -> decipher.decipher(undecipherable))
+                            .isExactlyInstanceOf(DataMaskException.class);
+                });
+    }
+
+    @Test
+    void shouldFailAtStartupWhenFailOnDecipherErrorIsNotABoolean() {
+        fakeManagerRunner()
+                .withPropertyValues("dataMask.failOnDecipherError=sometimes")
+                .run(context -> assertThat(context).hasFailed());
+    }
+
+    private ApplicationContextRunner fakeManagerRunner() {
+        return new ApplicationContextRunner()
+                .withAllowBeanDefinitionOverriding(true)
+                .withConfiguration(AutoConfigurations.of(PropertyPlaceholderAutoConfiguration.class))
+                .withPropertyValues(REGION, DATA_MASK_KEY)
+                .withUserConfiguration(ImportingWithFakeManagerConfiguration.class);
+    }
+
+    /**
+     * A value written by the cipher of the context, with its last byte changed so the authentication tag fails.
+     */
+    private static String undecipherable(AssertableApplicationContext context) {
+        byte[] encrypted = Base64.getDecoder().decode(context.getBean(DataCipher.class).cipher("hello"));
+        encrypted[encrypted.length - 1] ^= 0x01;
+        return Base64.getEncoder().encodeToString(encrypted);
     }
 
     @Test

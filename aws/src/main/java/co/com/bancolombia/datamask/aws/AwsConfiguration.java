@@ -137,10 +137,15 @@ public class AwsConfiguration {
             return new AWSEncryptionSdkCipher(awsCrypto, masterKeyProvider);
         }
 
+        /**
+         * With {@code dataMask.failOnDecipherError=true}, a value that cannot be deciphered throws a
+         * {@code DataMaskException} instead of being read as {@code null}. It is {@code false} by default.
+         */
         @Bean
         public DataDecipher dataDecipher(@Qualifier(AWS_CRYPTO) AwsCrypto awsCrypto,
-                                         @Qualifier(MASTER_KEY) JceMasterKey masterKeyProvider) {
-            return new AWSEncryptionSdkDecipher(awsCrypto, masterKeyProvider);
+                                         @Qualifier(MASTER_KEY) JceMasterKey masterKeyProvider,
+                                         @Value("${dataMask.failOnDecipherError:false}") boolean failOnError) {
+            return new AWSEncryptionSdkDecipher(awsCrypto, masterKeyProvider, failOnError);
         }
     }
 }

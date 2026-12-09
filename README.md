@@ -351,8 +351,28 @@ Passed via configuration `application.properties` or `application.yaml`
 | secrets.dataMaskKey                   |                   | Name of the secret that holds the symmetric key in AWS Secrets manager. <br> Encryption key for data-masking should be at least 16 bytes. Other lengths supported                     for AES encryption are 24 and 32 bytes. Any given key greater than 16 bytes, and not multiple of 16,  will be derived from first 16 bytes. |
 | dataMask.encryptionContext            | "default_context" | (Optional) The context for additional protection of the encrypted data. See [Usage of Encryption contexts][encryption_context].                                                                                                                                                                                                  |
 | dataMask.keyId                        | [blank]           | (Optional) The key Id                                                                                                                                                                                                                                                                                                            |
+| dataMask.failOnDecipherError          | false             | (Optional) `true` to throw a `DataMaskException` when a value cannot be deciphered. See [Decryption failures](#decryption-failures).                                                                                                                                                                                            |
 | adapters.aws.secrets-manager.region   |                   | (Required) Region for the Secrets Manager service                                                                                                                                                                                                                                                                                           |
 | adapters.aws.secrets-manager.endpoint |                   | (Optional) for local dev only                                                                                                                                                                                                                                                                                                    |
+
+### Decryption failures
+
+By default, `AWSEncryptionSdkDecipher` logs a value it cannot decipher (wrong key, tampered or corrupted ciphertext)
+and returns `null`, so the field is read as `null` and deserialization goes on. A value that is not valid Base64 throws
+an `IllegalArgumentException`.
+
+With `dataMask.failOnDecipherError=true`, or `new AWSEncryptionSdkDecipher(awsCrypto, masterKey, true)`, every failure,
+invalid Base64 and `null` values included, throws a `DataMaskException`, so a tampered value never looks like an empty
+field. The exception message does not contain the value. Records encrypted with a previous key then fail to
+deserialize instead of having that field `null`.
+
+### Character encoding
+
+`AWSEncryptionSdkCipher` encrypts the UTF-8 bytes of the value, and `AWSEncryptionSdkDecipher` reads the deciphered
+bytes as UTF-8, whatever the default charset of the JVM. Earlier versions used the default charset, which is UTF-8 on
+Java 18 and later, and on most Linux servers with Java 17. Values with non-ASCII characters encrypted with Java 17 in a
+JVM whose default charset is not UTF-8 (for example `windows-1252` on Windows, or `US-ASCII` with `LANG=C`) are read
+differently: values encrypted with `US-ASCII` already lost those characters when they were encrypted.
 
 ### Spring configuration
 
