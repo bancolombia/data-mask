@@ -27,6 +27,7 @@ class CipherConfigurationTests {
 
     @Test
     void testInstanceOfDataDecipher() {
-        assertNotNull(classUnderTest.dataDecipher(awsCrypto, masterKeyProvider));
+        assertNotNull(classUnderTest.dataDecipher(awsCrypto, masterKeyProvider, false));
+        assertNotNull(classUnderTest.dataDecipher(awsCrypto, masterKeyProvider, true));
     }
 }
